@@ -21,6 +21,8 @@ harflerle bulabildiği kadar Türkçe kelime yazar. Uzun kelimeler çok daha faz
 
 - Her harf, kelimede verildiği kadar kullanılabilir.
 - Kelime en az 3 harfli olmalı ve kelime listesinde bulunmalı. Aynı kelime iki kez sayılmaz.
+- Listede sözlükteki yalın kelimeler, mastarlar ve fiil kökleri (emir kipi) vardır: `kedi`, `gelmek`, `gel`
+  geçerlidir. Ekli haller (`kediler`, `evde`, `geldi`) geçerli değildir; bu kural ana ekranda da yazar.
 - Gün, Türkiye saatiyle (Europe/Istanbul) 00:00'da değişir.
 - Bir nickname günde bir kez oynayabilir. Nickname'ler büyük/küçük harf duyarsızdır ve Türkçe
   kurallarla karşılaştırılır: `ALİ` ile `ali` aynı kişidir, `ALI` (→ `alı`) ise farklıdır.
@@ -96,7 +98,8 @@ npm run build       # production build
 
 Repodaki `data/words_tr.txt`, [Zemberek-NLP](https://github.com/ahmetaa/zemberek-nlp) sözlüğünden
 (© 2018 Ahmet A. Akın, Mehmet D. Akın, Apache 2.0, bkz. `data/LICENSE-zemberek.txt`) aşağıdaki script ile
-üretilmiş 15.961 kelimelik (3–7 harf) listedir. Listeyi değiştirmek ya da yeniden üretmek istersen
+`--verb-roots` seçeneğiyle üretilmiş 18.241 kelimelik (3–7 harf) listedir. Bu sayıya fiillerin kökleri
+(`gelmek` → `gel`) dahildir. Listeyi değiştirmek ya da yeniden üretmek istersen
 kullanabileceğin açık lisanslı kaynaklar:
 
 | Kaynak | Lisans | Not |
@@ -118,11 +121,16 @@ biçimi. Ayıkladıkları:
 Ayrıca kelimeleri Türkçe küçük harfe çevirir, şapkalı harfleri düzleştirir (`kâr` → `kar`), tekrarları atar
 ve listeyi sıralar.
 
+`--verb-roots` seçeneği mastarlardan fiil kökünü de ekler (`gelmek` → `gel`, `sevmek` → `sev`). Zemberek'te
+fiil satırları `P:` etiketi taşımaz, isimler ise `parmak [P:Noun]` gibi etiketlidir. Bu yüzden isimlerden
+kök türetilmez (`parmak` → `par` oluşmaz). Etiketsiz düz listelerde her `-mak/-mek` ile biten kelimeden kök
+türetileceği için bu seçeneği orada dikkatli kullan.
+
 ```bash
 curl -L -o /tmp/zemberek.dict \
   https://raw.githubusercontent.com/ahmetaa/zemberek-nlp/master/morphology/src/main/resources/tr/master-dictionary.dict
-node scripts/clean-wordlist.mjs /tmp/zemberek.dict --out data/words_tr.txt
-# seçenekler: --min 3 --max 7 --exclude istenmeyenler.txt --keep-proper
+node scripts/clean-wordlist.mjs /tmp/zemberek.dict --verb-roots --out data/words_tr.txt
+# seçenekler: --min 3 --max 7 --exclude istenmeyenler.txt --keep-proper --verb-roots
 ```
 
 Liste sunucuda modül seviyesinde bir `Set`'e bir kez yüklenir. Vercel paketine dahil edilmesi

@@ -5,7 +5,7 @@
  *
  * Kullanım:
  *   node scripts/clean-wordlist.mjs <girdi> [--out data/words_tr.txt] [--min 3] [--max 7]
- *                                   [--exclude yasakli.txt] [--keep-proper]
+ *                                   [--exclude yasakli.txt] [--keep-proper] [--verb-roots]
  *
  * Desteklenen girdi satırları:
  *   kelime                      düz liste
@@ -19,6 +19,11 @@
  *   - Türk alfabesi dışı karakter içerenler (q, w, x, rakam, tire, kesme işareti...)
  *   - --min'den kısa / --max'tan uzun kelimeler (oyunda 7 harf var, daha uzunu yazılamaz)
  *   - --exclude dosyasındaki kelimeler (küfür, istenmeyen kelimeler vb.)
+ *
+ * --verb-roots: Mastar halindeki fiillerden kökü (emir kipi) de ekler: "gelmek" → "gel",
+ *   "sevmek" → "sev". Zemberek'te fiil satırları P: etiketi taşımaz; "parmak [P:Noun]" gibi
+ *   isim/sıfat satırlarından kök türetilmez. Etiketsiz düz listelerde her -mak/-mek ile biten
+ *   kelimeden kök türetileceği için ("parmak" → "par") bu seçeneği orada dikkatli kullan.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 
@@ -26,7 +31,15 @@ const TURKISH_WORD = /^[abcçdefgğhıijklmnoöprsştuüvyz]+$/u;
 const CIRCUMFLEX = { "â": "a", "î": "i", "û": "u" };
 
 function parseArgs(argv) {
-  const opts = { out: "data/words_tr.txt", min: 3, max: 7, exclude: null, keepProper: false, input: null };
+  const opts = {
+    out: "data/words_tr.txt",
+    min: 3,
+    max: 7,
+    exclude: null,
+    keepProper: false,
+    verbRoots: false,
+    input: null,
+  };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--out") opts.out = argv[++i];
@@ -34,6 +47,7 @@ function parseArgs(argv) {
     else if (arg === "--max") opts.max = Number(argv[++i]);
     else if (arg === "--exclude") opts.exclude = argv[++i];
     else if (arg === "--keep-proper") opts.keepProper = true;
+    else if (arg === "--verb-roots") opts.verbRoots = true;
     else if (arg === "-h" || arg === "--help") opts.help = true;
     else if (!opts.input) opts.input = arg;
     else throw new Error(`Bilinmeyen argüman: ${arg}`);
@@ -63,6 +77,13 @@ export function extractWord(line, { keepProper = false } = {}) {
   return normalize(text);
 }
 
+/** Satır bir fiil girdisi mi? (Zemberek: -mak/-mek ile biter ve P: etiketi yoktur) */
+export function isVerbEntry(line, word) {
+  if (!/m[ae]k$/u.test(word)) return false;
+  const attrs = /\[(.*)\]/.exec(line);
+  return !attrs || !/P:/.test(attrs[1]);
+}
+
 function main() {
   const opts = parseArgs(process.argv.slice(2));
   if (opts.help || !opts.input) {
@@ -76,29 +97,38 @@ function main() {
       : [],
   );
 
-  const stats = { lines: 0, kept: 0, proper: 0, chars: 0, length: 0, excluded: 0 };
+  const stats = { lines: 0, kept: 0, proper: 0, chars: 0, length: 0, excluded: 0, roots: 0 };
   const words = new Set();
 
   for (const line of readFileSync(opts.input, "utf8").split(/\r?\n/)) {
     if (!line.trim()) continue;
     stats.lines++;
-    const word = extractWord(line, opts);
-    if (word === null) {
+    const extracted = extractWord(line, opts);
+    if (extracted === null) {
       stats.proper++;
       continue;
     }
+    const candidates = [extracted];
+    if (opts.verbRoots && isVerbEntry(line, extracted)) {
+      candidates.push(extracted.slice(0, -3));
+      stats.roots++;
+    }
+    for (const word of candidates) addWord(word);
+  }
+
+  function addWord(word) {
     if (!TURKISH_WORD.test(word)) {
       stats.chars++;
-      continue;
+      return;
     }
     const len = Array.from(word).length;
     if (len < opts.min || len > opts.max) {
       stats.length++;
-      continue;
+      return;
     }
     if (excluded.has(word)) {
       stats.excluded++;
-      continue;
+      return;
     }
     words.add(word);
   }
@@ -112,6 +142,7 @@ function main() {
   console.log(`Alfabe dışı karakter:      ${stats.chars}`);
   console.log(`Uzunluk dışı (${opts.min}–${opts.max}):       ${stats.length}`);
   console.log(`Hariç tutulan:             ${stats.excluded}`);
+  if (opts.verbRoots) console.log(`Fiil kökü türetilen:       ${stats.roots}`);
   console.log(`Yazılan (tekrarsız):       ${stats.kept} → ${opts.out}`);
 }
 
