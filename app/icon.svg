@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="#ffffff" stroke="#1f3f8f" stroke-width="4"/>
+  <circle cx="2" cy="2" r="13" fill="#1f3f8f"/>
+  <circle cx="62" cy="62" r="13" fill="#1f3f8f"/>
+  <circle cx="62" cy="2" r="13" fill="#12867f"/>
+  <circle cx="2" cy="62" r="13" fill="#12867f"/>
+  <text x="32" y="45" text-anchor="middle" font-family="Arial, sans-serif" font-weight="800" font-size="34" fill="#142347">K</text>
+</svg>

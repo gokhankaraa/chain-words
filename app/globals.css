@@ -1,0 +1,110 @@
+@import "tailwindcss";
+
+/* Tema: ayarlardan seçilen "dark" sınıfı (bkz. app/layout.tsx içindeki tema betiği). */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * Palet İznik çinisinden: kobalt, turkuaz, mercan kırmızısı; zemin soğuk bir sır beyazı.
+ * Bileşenler yalnızca bu adlandırılmış renkleri kullanır; koyu tema değişkenleri değiştirir.
+ */
+:root {
+  --glaze: #eef3f8; /* sayfa zemini */
+  --surface: #ffffff; /* paneller, karo yüzü */
+  --ink: #142347; /* metin */
+  --muted: #5b6b8c; /* ikincil metin */
+  --cobalt: #1f3f8f; /* ana renk */
+  --turquoise: #12867f; /* başarı, vurgu */
+  --coral: #c8372d; /* hata */
+  --line: #d5deea; /* ayırıcılar */
+}
+
+.dark {
+  --glaze: #0c1531;
+  --surface: #16224a;
+  --ink: #e7edf8;
+  --muted: #9aa9c9;
+  --cobalt: #8fb0ff;
+  --turquoise: #3fc9be;
+  --coral: #ff7a6e;
+  --line: #2a3866;
+}
+
+@theme inline {
+  --color-glaze: var(--glaze);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-cobalt: var(--cobalt);
+  --color-turquoise: var(--turquoise);
+  --color-coral: var(--coral);
+  --color-line: var(--line);
+  --font-sans: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+}
+
+html {
+  background: var(--glaze);
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 0;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Çini karo: beyaz sır üzerinde köşelerden taşan kobalt/turkuaz çeyrek daireler ve
+ * ortada ince bir çerçeve. Harf karolarında ve ana ekrandaki ters karolarda kullanılır.
+ */
+.tile {
+  position: relative;
+  background:
+    radial-gradient(circle at 0 0, var(--cobalt) 0 18%, transparent 18.5%),
+    radial-gradient(circle at 100% 0, var(--turquoise) 0 18%, transparent 18.5%),
+    radial-gradient(circle at 0 100%, var(--turquoise) 0 18%, transparent 18.5%),
+    radial-gradient(circle at 100% 100%, var(--cobalt) 0 18%, transparent 18.5%),
+    var(--surface);
+  border: 2px solid var(--cobalt);
+  box-shadow:
+    inset 0 0 0 4px var(--surface),
+    inset 0 0 0 5px color-mix(in oklab, var(--cobalt) 35%, transparent),
+    0 3px 0 color-mix(in oklab, var(--cobalt) 55%, transparent);
+}
+
+.tile-blank {
+  background:
+    radial-gradient(circle at 50% 50%, var(--surface) 0 22%, transparent 23%),
+    conic-gradient(from 45deg, var(--cobalt) 0 25%, var(--turquoise) 0 50%, var(--cobalt) 0 75%, var(--turquoise) 0),
+    var(--surface);
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(3px); }
+}
+
+@keyframes rise {
+  0% { opacity: 0; transform: translateY(6px) scale(0.9); }
+  20% { opacity: 1; transform: translateY(0) scale(1.05); }
+  100% { opacity: 0; transform: translateY(-28px) scale(1); }
+}
+
+@keyframes glow {
+  0% { background-color: color-mix(in oklab, var(--turquoise) 30%, transparent); }
+  100% { background-color: transparent; }
+}
+
+.animate-shake { animation: shake 0.4s ease-in-out; }
+.animate-rise { animation: rise 0.9s ease-out forwards; }
+.animate-glow { animation: glow 0.9s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-shake, .animate-rise, .animate-glow { animation-duration: 0.01ms; }
+}
