@@ -94,8 +94,10 @@ npm run build       # production build
 
 ## Kelime listesi
 
-Repodaki `data/words_tr.txt`, uygulamanın çalıştığını görmek için hazırlanmış yaklaşık 585 kelimelik
-**örnek** bir listedir. Gerçek oyun için açık lisanslı tam bir liste kullan:
+Repodaki `data/words_tr.txt`, [Zemberek-NLP](https://github.com/ahmetaa/zemberek-nlp) sözlüğünden
+(© 2018 Ahmet A. Akın, Mehmet D. Akın, Apache 2.0, bkz. `data/LICENSE-zemberek.txt`) aşağıdaki script ile
+üretilmiş 15.961 kelimelik (3–7 harf) listedir. Listeyi değiştirmek ya da yeniden üretmek istersen
+kullanabileceğin açık lisanslı kaynaklar:
 
 | Kaynak | Lisans | Not |
 | --- | --- | --- |
