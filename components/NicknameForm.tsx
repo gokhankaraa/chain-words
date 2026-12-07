@@ -1,57 +1,63 @@
 "use client";
 
-import { useState } from "react";
-import { NICKNAME_MAX, validateNickname } from "@/lib/game/nickname";
+import { useId, useState, type FormEvent } from "react";
+import { NICKNAME_MAX, NICKNAME_MIN, validateNickname } from "@/lib/game/nickname";
 
 interface Props {
   initial?: string;
   submitLabel: string;
-  /** Sunucudan gelen hata (ör. engellenen nickname). */
-  serverError?: string | null;
+  /** Sunucudan dönen nickname hatası (ör. NICKNAME_BLOCKED). */
+  serverError?: string;
   onSubmit: (nickname: string) => void;
 }
 
 export function NicknameForm({ initial = "", submitLabel, serverError, onSubmit }: Props) {
   const [value, setValue] = useState(initial);
-  const [error, setError] = useState<string | null>(null);
-  const shownError = error ?? serverError ?? null;
+  const [touched, setTouched] = useState(false);
+  const id = useId();
+
+  const check = validateNickname(value);
+  const localError = touched && !check.ok ? check.message : null;
+  const error = localError ?? (value === initial ? serverError : undefined) ?? null;
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setTouched(true);
+    if (check.ok) onSubmit(check.nickname);
+  };
 
   return (
-    <form
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        const check = validateNickname(value);
-        if (!check.ok) setError(check.message);
-        else onSubmit(check.nickname);
-      }}
-      className="flex flex-col gap-2"
-    >
-      <label htmlFor="nickname" className="font-semibold">
-        Nickname
-      </label>
+    <form onSubmit={submit} noValidate className="flex flex-col gap-3">
+      <div>
+        <label htmlFor={`${id}-nick`} className="font-sign text-xl font-bold">
+          Takma adın
+        </label>
+        <p id={`${id}-hint`} className="text-[0.95rem] text-muted">
+          {NICKNAME_MIN}–{NICKNAME_MAX} karakter: harf, rakam ya da alt çizgi. Sıralamada bu ad görünür.
+        </p>
+      </div>
       <input
-        id="nickname"
+        id={`${id}-nick`}
         value={value}
-        onChange={(e) => {
-          setValue(e.target.value);
-          setError(null);
-        }}
-        maxLength={NICKNAME_MAX}
+        onChange={(e) => setValue(e.target.value)}
+        maxLength={32}
         autoComplete="nickname"
         autoCapitalize="none"
+        autoCorrect="off"
         spellCheck={false}
-        aria-invalid={shownError ? true : undefined}
-        aria-describedby="nickname-help"
-        className="h-13 rounded-xl border-2 border-line bg-surface px-4 text-lg outline-none focus:border-cobalt aria-invalid:border-coral"
+        enterKeyHint="go"
+        aria-invalid={error ? true : undefined}
+        aria-describedby={`${id}-hint${error ? ` ${id}-err` : ""}`}
+        placeholder="ör. kelimeci_34"
+        className={
+          "h-14 w-full rounded-xl border-2 bg-surface px-4 text-xl font-semibold placeholder:font-normal placeholder:text-muted/70 focus-visible:outline-offset-2 " +
+          (error ? "border-flag" : "border-line focus:border-plate")
+        }
       />
-      <p id="nickname-help" className={"text-sm " + (shownError ? "text-coral" : "text-muted")}>
-        {shownError ?? "3–16 karakter: harf, rakam ve alt çizgi. Liderlik tablosunda bu adla görünürsün."}
+      <p id={`${id}-err`} className="min-h-6 text-[0.95rem] font-medium text-flag" aria-live="polite">
+        {error}
       </p>
-      <button
-        type="submit"
-        className="mt-2 h-13 rounded-xl bg-cobalt text-lg font-bold text-surface transition active:scale-[0.98] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-turquoise"
-      >
+      <button type="submit" className="btn-taxi h-14 w-full rounded-2xl font-sign text-[1.35rem] font-bold tracking-wide">
         {submitLabel}
       </button>
     </form>

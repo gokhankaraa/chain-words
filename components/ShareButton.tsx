@@ -1,48 +1,79 @@
 "use client";
 
-import { useState } from "react";
-import { buildShareText, DEFAULT_SHARE_DOMAIN } from "@/lib/game/share";
+import { useRef, useState } from "react";
+import { buildShareText } from "@/lib/game/share";
 
-const DOMAIN = process.env.NEXT_PUBLIC_SHARE_DOMAIN ?? DEFAULT_SHARE_DOMAIN;
-
-async function copy(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // Güvenli olmayan bağlamda (http) Clipboard API yok: eski yöntem.
-    const area = document.createElement("textarea");
-    area.value = text;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand("copy");
-    area.remove();
-    return ok;
+/** Panoya kopyalar; https olmayan bağlamlarda (ör. LAN üzerinden http) eski yönteme düşer. */
+async function copyText(text: string): Promise<boolean> {
+  if (typeof navigator !== "undefined" && navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {}
   }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.top = "0";
+  area.style.left = "0";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  area.setSelectionRange(0, text.length);
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {}
+  area.remove();
+  return ok;
 }
 
-export function ShareButton(props: { date: string; score: number; wordCount: number; className?: string }) {
+interface Props {
+  date: string;
+  score: number;
+  wordCount: number;
+  className?: string;
+}
+
+export function ShareButton({ date, score, wordCount, className = "" }: Props) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  const text = buildShareText({ date: props.date, score: props.score, wordCount: props.wordCount, domain: DOMAIN });
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const text = buildShareText({ date, score, wordCount, domain: process.env.NEXT_PUBLIC_SHARE_DOMAIN });
+
+  const share = async () => {
+    const ok = await copyText(text);
+    setState(ok ? "copied" : "failed");
+    if (timer.current) clearTimeout(timer.current);
+    if (ok) timer.current = setTimeout(() => setState("idle"), 2200);
+  };
 
   return (
-    <button
-      type="button"
-      onClick={async () => {
-        setState((await copy(text)) ? "copied" : "failed");
-        setTimeout(() => setState("idle"), 2000);
-      }}
-      className={
-        "h-12 rounded-xl bg-cobalt px-5 font-semibold text-surface transition active:scale-[0.98] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-turquoise " +
-        (props.className ?? "")
-      }
-    >
-      <span aria-live="polite">
-        {state === "copied" ? "Panoya kopyalandı" : state === "failed" ? "Kopyalanamadı" : "Sonucu paylaş"}
-      </span>
-    </button>
+    <div className={className}>
+      <button
+        type="button"
+        onClick={() => void share()}
+        className="btn-taxi h-14 w-full rounded-2xl font-sign text-[1.35rem] font-bold tracking-wide"
+      >
+        {state === "copied" ? "Kopyalandı" : "Sonucu paylaş"}
+      </button>
+      <p role="status" className="sr-only">
+        {state === "copied" ? "Sonuç metni panoya kopyalandı." : ""}
+      </p>
+      {state === "failed" && (
+        <div className="mt-3">
+          <label htmlFor="share-text" className="text-sm text-muted">
+            Kopyalanamadı. Metni seçip kendin kopyala:
+          </label>
+          <input
+            id="share-text"
+            readOnly
+            value={text}
+            onFocus={(e) => e.currentTarget.select()}
+            className="mt-1 w-full rounded-lg border-2 border-line bg-surface px-3 py-2 text-sm"
+          />
+        </div>
+      )}
+    </div>
   );
 }

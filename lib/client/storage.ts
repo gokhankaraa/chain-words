@@ -1,3 +1,4 @@
+import type { FinishResponse, Standing } from "@/lib/api-types";
 import { nicknameKey } from "@/lib/game/nickname";
 
 /** Tarayıcıda saklanan veriler. localStorage erişilemezse (gizli mod vb.) sessizce yok sayılır. */
@@ -60,3 +61,24 @@ export const storage = {
     } catch {}
   },
 };
+
+export const resultFromFinish = (r: FinishResponse): StoredResult => ({
+  date: r.date,
+  nickname: r.nickname,
+  score: r.score,
+  wordCount: r.wordCount,
+  rank: r.rank,
+  total: r.total,
+  words: r.words,
+});
+
+/** 409 ALREADY_PLAYED yanıtındaki özetten sonuç (kelime listesi sunucudan gelmez). */
+export const resultFromStanding = (date: string, nickname: string, s: Standing): StoredResult => ({
+  date,
+  nickname,
+  score: s.score,
+  wordCount: s.wordCount,
+  rank: s.rank,
+  total: s.total,
+  words: [],
+});

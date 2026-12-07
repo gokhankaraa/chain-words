@@ -1,34 +1,31 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useState } from "react";
 import type { AlreadyPlayedResponse, FinishResponse, GameStateResponse } from "@/lib/api-types";
-import { ApiError, api } from "@/lib/client/api";
-import { storage, type StoredResult } from "@/lib/client/storage";
-import { dateKeyInIstanbul } from "@/lib/game/date";
-import { GameBoard } from "./GameBoard";
-import { Home } from "./Home";
-import { NicknameForm } from "./NicknameForm";
-import { ResultView } from "./ResultView";
+import { ApiError, api, errorMessage } from "@/lib/client/api";
+import { resultFromFinish, resultFromStanding, storage, type StoredResult } from "@/lib/client/storage";
+import { syncThemeClass } from "@/lib/client/theme";
+import { GameScreen } from "./GameScreen";
+import { HomeScreen } from "./HomeScreen";
+import { NicknameScreen } from "./NicknameScreen";
+import { Notice } from "./Notice";
+import { ResultScreen } from "./ResultScreen";
 import { SettingsDialog } from "./SettingsDialog";
+import { StreetSign } from "./StreetSign";
+import { TopBar } from "./TopBar";
 
 type View =
   | { name: "boot" }
+  | { name: "bootError"; message: string }
   | { name: "nickname"; error?: string }
   | { name: "home" }
   | { name: "playing"; game: GameStateResponse; clockOffset: number }
-  | { name: "result"; result: StoredResult };
+  | { name: "result"; result: StoredResult; fresh: boolean };
 
-const toStored = (r: FinishResponse): StoredResult => ({
-  date: r.date,
-  nickname: r.nickname,
-  score: r.score,
-  wordCount: r.wordCount,
-  rank: r.rank,
-  total: r.total,
-  words: r.words,
-});
+/** Süresi dolmak üzere olan bir oyuna geri dönmeye değmez; bitirilir. */
+const RESUME_MIN_MS = 1000;
 
-/** Uygulamanın ekran akışı: nickname → ana ekran → oyun → sonuç. */
+/** Uygulamanın ekran akışı: takma ad → ana ekran → oyun → sonuç. */
 export function GameApp() {
   const [view, setView] = useState<View>({ name: "boot" });
   const [nickname, setNickname] = useState("");
@@ -39,35 +36,34 @@ export function GameApp() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
 
-  const loadToday = useCallback(async () => {
-    try {
-      const daily = await api.daily();
-      setToday(daily.date);
-      return daily.date;
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Günün harfleri yüklenemedi.");
-      const fallback = dateKeyInIstanbul();
-      setToday(fallback);
-      return fallback;
-    }
-  }, []);
+  // Geliştirme modunda React <html> sınıfını sıfırlayabilir; temayı yeniden uygula.
+  useLayoutEffect(() => syncThemeClass(), []);
 
-  const handleFinished = useCallback((res: FinishResponse) => {
-    const stored = toStored(res);
+  const showFinished = useCallback((res: FinishResponse) => {
+    const stored = resultFromFinish(res);
     storage.setResult(stored);
     storage.setActiveGame(null);
     setResult(stored);
     setRefreshKey((k) => k + 1);
-    setView({ name: "result", result: stored });
+    setView({ name: "result", result: stored, fresh: true });
   }, []);
 
-  // Açılış: nickname, günün tarihi ve yarım kalmış bir oyun var mı?
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      const date = await loadToday();
+  /** Açılış: günün tarihi, kayıtlı takma ad ve yarım kalmış oyun. */
+  const boot = useCallback(
+    async (isCancelled: () => boolean = () => false) => {
       const saved = storage.getNickname();
-      if (cancelled) return;
+      let date: string;
+      try {
+        date = (await api.daily()).date;
+      } catch (err) {
+        if (isCancelled()) return;
+        // Takma ad seçimi sunucusuz yapılabilir; hata ana ekrana geçerken tekrar denenir.
+        if (!saved) setView({ name: "nickname" });
+        else setView({ name: "bootError", message: errorMessage(err, "Günün oyunu yüklenemedi.") });
+        return;
+      }
+      if (isCancelled()) return;
+      setToday(date);
       if (!saved) return setView({ name: "nickname" });
 
       setNickname(saved);
@@ -76,25 +72,49 @@ export function GameApp() {
       const active = storage.getActiveGame();
       if (active) {
         try {
-          const game = await api.game(active.gameId);
-          const offset = game.serverNow - Date.now();
-          if (!game.finished && game.serverNow < game.startedAt + game.durationMs) {
-            if (!cancelled) setView({ name: "playing", game, clockOffset: offset });
-            return;
+          if (active.date !== date) {
+            // Dünden kalan oyun: sessizce kapat.
+            await api.finish(active.gameId).catch(() => undefined);
+            storage.setActiveGame(null);
+          } else {
+            const game = await api.game(active.gameId);
+            if (isCancelled()) return;
+            const left = game.startedAt + game.durationMs - game.serverNow;
+            if (!game.finished && left > RESUME_MIN_MS) {
+              return setView({ name: "playing", game, clockOffset: game.serverNow - Date.now() });
+            }
+            const finished = await api.finish(active.gameId);
+            if (isCancelled()) return;
+            return showFinished(finished);
           }
-          const finished = await api.finish(active.gameId);
-          if (!cancelled) handleFinished(finished);
-          return;
-        } catch {
-          storage.setActiveGame(null);
+        } catch (err) {
+          if (isCancelled()) return;
+          if (err instanceof ApiError && err.status === 404) {
+            storage.setActiveGame(null);
+          } else {
+            return setView({ name: "bootError", message: errorMessage(err, "Oyunun yüklenemedi.") });
+          }
         }
       }
-      if (!cancelled) setView({ name: "home" });
-    })();
+      if (!isCancelled()) setView({ name: "home" });
+    },
+    [showFinished],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    // Ayrı bir görev olarak başlat: durum güncellemeleri yalnızca istekler döndükten sonra olur.
+    const task = setTimeout(() => void boot(() => cancelled), 0);
     return () => {
       cancelled = true;
+      clearTimeout(task);
     };
-  }, [loadToday, handleFinished]);
+  }, [boot]);
+
+  const retryBoot = () => {
+    setView({ name: "boot" });
+    void boot();
+  };
 
   const play = useCallback(async () => {
     setStarting(true);
@@ -107,16 +127,17 @@ export function GameApp() {
       if (err instanceof ApiError && err.code === "ALREADY_PLAYED") {
         const body = err.body as unknown as AlreadyPlayedResponse;
         if (body.standing) {
-          const stored: StoredResult = { date: body.date, nickname, words: [], ...body.standing };
+          const stored = resultFromStanding(body.date, nickname, body.standing);
           storage.setResult(stored);
           setResult(stored);
+          setRefreshKey((k) => k + 1);
         } else {
-          setError("Bu nickname ile bugün zaten oynandı.");
+          setError("Bu takma adla bugün zaten oynandı.");
         }
       } else if (err instanceof ApiError && err.code.startsWith("NICKNAME_")) {
         setView({ name: "nickname", error: err.message });
       } else {
-        setError(err instanceof ApiError ? err.message : "Oyun başlatılamadı.");
+        setError(errorMessage(err, "Oyun başlatılamadı."));
       }
     } finally {
       setStarting(false);
@@ -128,62 +149,88 @@ export function GameApp() {
       storage.setNickname(n);
       setNickname(n);
       setError(null);
-      setResult(today ? storage.getResult(today, n) : null);
+      if (!today) {
+        setView({ name: "boot" });
+        void boot();
+        return;
+      }
+      setResult(storage.getResult(today, n));
       setView({ name: "home" });
     },
-    [today],
+    [today, boot],
   );
 
-  const rollover = useCallback(async () => {
-    const date = await loadToday();
-    setResult(storage.getResult(date, nickname));
-    setRefreshKey((k) => k + 1);
-  }, [loadToday, nickname]);
+  const dayChanged = useCallback(async () => {
+    try {
+      const date = (await api.daily()).date;
+      setToday(date);
+      setResult(storage.getResult(date, nickname));
+      setRefreshKey((k) => k + 1);
+      setView((v) => (v.name === "result" ? { name: "home" } : v));
+    } catch {}
+  }, [nickname]);
+
+  const settings = settingsOpen && (
+    <SettingsDialog nickname={nickname} onNickname={saveNickname} onClose={() => setSettingsOpen(false)} />
+  );
 
   switch (view.name) {
     case "boot":
+    case "bootError":
       return (
-        <main className="grid min-h-dvh place-items-center">
-          <p className="text-muted">Yükleniyor…</p>
+        <main className="safe-x safe-top safe-bottom mx-auto flex min-h-dvh w-full max-w-md flex-col">
+          <TopBar />
+          <div className="mt-4">
+            <StreetSign district="Her gün 7 harf" title="Kelime Zinciri" />
+          </div>
+          <div className="mt-8" aria-live="polite">
+            {view.name === "boot" ? (
+              <p className="text-center text-muted">Yükleniyor…</p>
+            ) : (
+              <Notice message={view.message} onRetry={retryBoot} />
+            )}
+          </div>
         </main>
       );
 
     case "nickname":
-      return (
-        <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col justify-center gap-8 px-4 py-10">
-          <div>
-            <h1 className="text-4xl font-extrabold tracking-tight">Kelime Zinciri</h1>
-            <p className="mt-3 text-lg text-pretty">
-              Her gün herkese aynı 7 harf. 60 saniyede bu harflerle bulabildiğin kadar Türkçe kelime bul.
-            </p>
-          </div>
-          <NicknameForm initial={nickname} submitLabel="Devam et" serverError={view.error} onSubmit={saveNickname} />
-        </main>
-      );
+      return <NicknameScreen initial={nickname} serverError={view.error} onSubmit={saveNickname} />;
 
     case "playing":
-      return <GameBoard game={view.game} clockOffset={view.clockOffset} onFinished={handleFinished} />;
+      return <GameScreen game={view.game} clockOffset={view.clockOffset} onFinished={showFinished} />;
 
     case "result":
-      return <ResultView result={view.result} today={today ?? view.result.date} onHome={() => setView({ name: "home" })} />;
+      return (
+        <>
+          <ResultScreen
+            result={view.result}
+            today={today ?? view.result.date}
+            fresh={view.fresh}
+            refreshKey={refreshKey}
+            onHome={() => setView({ name: "home" })}
+            onSettings={() => setSettingsOpen(true)}
+            onDayChange={dayChanged}
+          />
+          {settings}
+        </>
+      );
 
     case "home":
       return (
         <>
-          <Home
-            today={today}
+          <HomeScreen
+            today={today ?? ""}
             nickname={nickname}
             result={result}
             starting={starting}
             error={error}
             refreshKey={refreshKey}
-            onPlay={play}
+            onPlay={() => void play()}
+            onShowResult={() => result && setView({ name: "result", result, fresh: false })}
             onSettings={() => setSettingsOpen(true)}
-            onRollover={rollover}
+            onDayChange={dayChanged}
           />
-          {settingsOpen && (
-            <SettingsDialog nickname={nickname} onNickname={saveNickname} onClose={() => setSettingsOpen(false)} />
-          )}
+          {settings}
         </>
       );
   }

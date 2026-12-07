@@ -17,6 +17,21 @@ export class ApiError extends Error {
   }
 }
 
+/** Sık karşılaşılan durumlar için kullanıcıya gösterilecek açık mesajlar. */
+const FRIENDLY: Record<string, string> = {
+  NETWORK: "Sunucuya ulaşılamadı. Bağlantını kontrol edip tekrar dene.",
+  RATE_LIMITED: "Çok fazla istek gönderildi. Bir dakika bekleyip tekrar dene.",
+  NOT_CONFIGURED: "Oyun sunucusu henüz yapılandırılmamış (veritabanı bağlantısı yok).",
+};
+
+/** Bir hatayı ekranda gösterilecek Türkçe metne çevirir. */
+export function errorMessage(err: unknown, fallback = "Bir şeyler ters gitti. Tekrar dene."): string {
+  if (!(err instanceof ApiError)) return fallback;
+  if (err.status === 429) return FRIENDLY.RATE_LIMITED;
+  if (err.status === 503) return FRIENDLY.NOT_CONFIGURED;
+  return FRIENDLY[err.code] ?? err.message ?? fallback;
+}
+
 async function request<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
@@ -27,7 +42,7 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
       cache: "no-store",
     });
   } catch {
-    throw new ApiError(0, "NETWORK", "Sunucuya ulaşılamadı. Bağlantını kontrol et.");
+    throw new ApiError(0, "NETWORK", FRIENDLY.NETWORK);
   }
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) {
