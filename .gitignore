@@ -42,3 +42,6 @@ next-env.d.ts
 
 # örnek ortam dosyası paylaşılır
 !.env.example
+
+# yalnızca yerel geliştirme (repoya girmez)
+docker-compose.yml

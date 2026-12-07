@@ -31,7 +31,7 @@ harflerle bulabildiği kadar Türkçe kelime yazar. Uzun kelimeler çok daha faz
 
 ```
 app/
-  page.tsx, layout.tsx, globals.css   tek sayfalık arayüz, tema betiği, İznik çinisi paleti
+  page.tsx, layout.tsx, globals.css   tek sayfalık arayüz, tema betiği, "sokak tabelası" teması
   api/
     daily/route.ts                    GET  günün harfleri
     game/start/route.ts               POST oyun başlat
@@ -39,50 +39,17 @@ app/
     game/[id]/word/route.ts           POST kelime gönder
     game/[id]/finish/route.ts         POST oyunu bitir
     leaderboard/route.ts              GET  liderlik tablosu
-components/                           GameApp (ekran akışı), GameBoard, Home, Leaderboard,
-                                      ResultView, SettingsDialog, NicknameForm, ShareButton, DayCountdown
+components/    GameApp (ekran akışı), NicknameScreen, HomeScreen, GameScreen, ResultScreen,
+               Leaderboard, SettingsDialog, ShareButton ve küçük yardımcı bileşenler
 lib/
   game/        saf oyun mantığı + testleri (*.test.ts)
                turkish, letters, scoring, prng, daily, date, nickname, validate, dictionary, keyboard, share
   blocked-words.ts   nickname küfür/argo listesi (genişletilebilir)
   server/      redis, dictionary, daily-store, game-store (Lua script'leri), ratelimit, http
-  client/      api istemcisi, localStorage, tema
+  client/      api istemcisi, localStorage, tema, saat
   api-types.ts istemci/sunucu ortak tipler
 data/words_tr.txt          kelime listesi (her satırda bir kelime, küçük harf)
 scripts/clean-wordlist.mjs ham kelime listesini temizleme script'i
-docker-compose.yml         yalnızca yerel geliştirme: Redis + Upstash REST emülatörü
-```
-
-## Yerelde çalıştırma
-
-Gerekenler: Node.js 20.9+ (24 önerilir) ve bir Redis. Redis için iki seçenek var:
-
-**A) Gerçek Upstash veritabanı** (en kolayı; ücretsiz plan yeterli). Kurulum için aşağıdaki
-[Upstash kurulumu](#upstash-kurulumu) bölümüne bak, sonra:
-
-```bash
-cp .env.example .env.local   # UPSTASH_REDIS_REST_URL ve UPSTASH_REDIS_REST_TOKEN'ı doldur
-npm install
-npm run dev                  # http://localhost:3000
-```
-
-**B) Docker ile tamamen yerel.** Upstash'in REST API'sini taklit eden
-[serverless-redis-http](https://github.com/hiett/serverless-redis-http) bir Redis'in önüne konur.
-Kod değişmeden çalışır.
-
-```bash
-docker compose up -d
-printf 'UPSTASH_REDIS_REST_URL=http://localhost:8079\nUPSTASH_REDIS_REST_TOKEN=local-dev-token\n' > .env.local
-npm install
-npm run dev
-```
-
-Diğer komutlar:
-
-```bash
-npm test            # Vitest unit testleri
-npm run lint        # ESLint
-npm run build       # production build
 ```
 
 ## Ortam değişkenleri
@@ -92,7 +59,7 @@ npm run build       # production build
 | `UPSTASH_REDIS_REST_URL` | evet | Upstash REST URL'i. `KV_REST_API_URL` de kabul edilir. |
 | `UPSTASH_REDIS_REST_TOKEN` | evet | Upstash REST token'ı. `KV_REST_API_TOKEN` de kabul edilir. |
 | `RATE_LIMIT_PER_MINUTE` | hayır | IP başına dakikadaki istek sınırı. Varsayılan `60`. |
-| `NEXT_PUBLIC_SHARE_DOMAIN` | hayır | Paylaşım metninin sonuna eklenen alan adı. Varsayılan `kelime.gokhankaradev.com`. |
+| `NEXT_PUBLIC_SHARE_DOMAIN` | hayır | Paylaşım metninin sonuna eklenen alan adı. Varsayılan `chainwords.gokhankaradev.com`. |
 
 ## Kelime listesi
 
@@ -278,15 +245,15 @@ değişkenleri projeye kendisi ekler. `KV_REST_API_*` adlarıyla eklerse de uygu
 4. İstersen **Settings → Functions → Function Region** ayarını Upstash bölgesine yakın bir bölge yap (ör. `fra1`).
 5. Deploy et. Sonrasında `main` dalına her push otomatik olarak deploy edilir.
 
-### Özel alan adı (ör. `kelime.gokhankaradev.com`)
+### Özel alan adı (ör. `chainwords.gokhankaradev.com`)
 
-1. Vercel projesinde **Settings → Domains → Add** → `kelime.gokhankaradev.com`.
+1. Vercel projesinde **Settings → Domains → Add** → `chainwords.gokhankaradev.com`.
 2. Alan adını yönettiğin DNS sağlayıcısında Vercel'in gösterdiği kaydı ekle. Bir alt alan adı için bu genelde
    şöyle bir `CNAME` kaydıdır:
 
    | Tür | Ad | Değer |
    | --- | --- | --- |
-   | CNAME | `kelime` | `cname.vercel-dns.com` (Vercel projeye özel bir değer gösterirse onu kullan) |
+   | CNAME | `chainwords` | `cname.vercel-dns.com` (Vercel projeye özel bir değer gösterirse onu kullan) |
 
 3. DNS yayıldığında Vercel alan adını doğrular ve SSL sertifikasını kendisi üretir.
 4. Paylaşım metnindeki alan adı farklıysa `NEXT_PUBLIC_SHARE_DOMAIN` değişkenini ayarlayıp yeniden deploy et.

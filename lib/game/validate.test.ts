@@ -38,7 +38,7 @@ describe("sözlük yükleme", () => {
 describe("paylaşım metni", () => {
   it("istenen biçimde üretilir", () => {
     expect(buildShareText({ date: "2026-12-07", score: 34, wordCount: 15 })).toBe(
-      "Kelime Zinciri 07.12.2026 – 34 puan, 15 kelime 🔥 kelime.gokhankaradev.com",
+      "Kelime Zinciri 07.12.2026 – 34 puan, 15 kelime 🔥 chainwords.gokhankaradev.com",
     );
   });
 });
